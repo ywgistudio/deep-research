@@ -353,30 +353,105 @@ RESEARCH MODE: QUICK
         "standard": f"""
 RESEARCH MODE: STANDARD  
 - Spawn {num_researchers} researchers for parallel research
-- Each researcher should do 5-10 web searches
+- Each researcher should do 8-12 web searches
 - After researchers complete, spawn data-analyst for charts
 - Synthesize findings into a comprehensive report
 """,
         "thorough": f"""
 RESEARCH MODE: THOROUGH
 - Spawn {num_researchers} researchers covering all angles
-- Each researcher should do 10-15 web searches, exploring deeply
+- Each researcher should do 15-20 web searches, exploring deeply
 - Cross-reference findings between researchers
 - After researchers complete, spawn data-analyst for detailed charts
 - Then spawn report-writer for a formal, well-structured report
 - Include executive summary, detailed findings, and recommendations
 - Cite all sources properly
+""",
+        "comprehensive": f"""
+RESEARCH MODE: COMPREHENSIVE (Browser-quality research)
+
+STEP 1: DECOMPOSITION
+Break this topic into {num_researchers} DISTINCT research areas that can be researched independently.
+Think breadth-first - what are ALL the angles someone would want to know about this topic?
+
+Example decomposition for "Bitcoin ETFs":
+1. Fund Comparison & Market Data - expense ratios, AUM, volumes, custodians
+2. Market Impact, Flows & Performance - inflows/outflows, price correlation, tracking error
+3. Regulatory & Structural Developments - new approvals, SEC stance, in-kind redemption
+4. Investment Strategy & Tax - tax implications, portfolio allocation, retirement accounts
+5. Global Context & Latest News - international offerings, recent developments
+6. Institutional Adoption - which institutions are buying, 13F filings
+7. Competitive Landscape - comparison between providers, fee wars
+
+STEP 2: PARALLEL RESEARCH
+- Spawn {num_researchers} researchers in PARALLEL, one per research area
+- Each researcher should gather 80-100+ sources through iterative searching
+- Researchers should search, analyze gaps, then search again for missing info
+
+STEP 3: SYNTHESIS
+- After ALL researchers complete, synthesize findings
+- Spawn data-analyst for quantitative analysis and charts
+- Then spawn report-writer for comprehensive PDF report
+- Final report should cite sources and include data visualizations
+
+TARGET: 400-600+ total sources across all research threads
 """
     }
     
     return base_prompt + "\n\n" + mode_instructions.get(mode, mode_instructions["standard"])
 
 
-def get_enhanced_researcher_prompt() -> str:
+def get_enhanced_researcher_prompt(mode: str = "standard") -> str:
     """Get enhanced researcher prompt with better source tracking."""
     base_prompt = load_prompt("researcher.txt")
     
-    enhancement = """
+    if mode == "comprehensive":
+        enhancement = """
+
+COMPREHENSIVE RESEARCH INSTRUCTIONS:
+
+You are gathering sources for a research report. Your goal is to find 80-100+ unique sources.
+
+ITERATIVE SEARCH STRATEGY:
+1. INITIAL BROAD SEARCH (5-8 searches)
+   - Start with broad queries about your topic
+   - Note what subtopics and angles emerge
+   
+2. DEEP DIVE SEARCHES (10-15 searches)
+   - Search for specific statistics and data
+   - Search for recent news (add "2025" or "2026" to queries)
+   - Search for expert opinions and analysis
+   - Search for primary sources (official reports, filings, announcements)
+   
+3. GAP ANALYSIS (5-10 searches)
+   - What questions haven't been answered yet?
+   - What claims need verification from additional sources?
+   - What related topics should be explored?
+   
+4. FINAL COVERAGE (5-10 searches)
+   - Fill remaining gaps
+   - Get alternative perspectives
+   - Find the most authoritative sources
+
+SEARCH QUERY TIPS:
+- Use specific terms, not generic ones
+- Add dates to get recent information
+- Search for "[topic] statistics data"
+- Search for "[topic] analysis report"
+- Search for "[topic] expert opinion"
+- Search company/organization names directly
+- Use quotes for exact phrases
+
+SOURCE DOCUMENTATION:
+- Record EVERY URL you find useful
+- Note the source domain (e.g., finance.yahoo.com, reuters.com)
+- Include specific data points with their sources
+- End your research note with a complete "## Sources" section listing ALL URLs
+
+MINIMUM TARGET: 80 unique sources with URLs documented
+"""
+    else:
+        enhancement = """
 
 ADDITIONAL INSTRUCTIONS:
 - Always note the source URL for every fact you include
@@ -393,7 +468,7 @@ async def research(
     output_dir: str = "./research_output",
     model: str = "sonnet",
     subagent_model: str = "haiku",
-    mode: Literal["quick", "standard", "thorough"] = "standard",
+    mode: Literal["quick", "standard", "thorough", "comprehensive"] = "standard",
     num_researchers: int = 4,
     verbose: bool = True,
     json_output: bool = False
@@ -406,8 +481,8 @@ async def research(
         output_dir: Directory for output files
         model: Model for lead agent (sonnet/opus/haiku)
         subagent_model: Model for sub-agents (haiku recommended for cost)
-        mode: Research depth - quick/standard/thorough
-        num_researchers: Number of parallel researchers (2-6)
+        mode: Research depth - quick/standard/thorough/comprehensive
+        num_researchers: Number of parallel researchers (2-8)
         verbose: Print progress to stderr
         json_output: If True, prints JSON result to stdout instead of report
     
@@ -418,8 +493,13 @@ async def research(
     if not os.environ.get("ANTHROPIC_API_KEY"):
         raise ValueError("ANTHROPIC_API_KEY environment variable not set")
     
-    # Validate inputs
-    num_researchers = max(2, min(6, num_researchers))
+    # Validate inputs - comprehensive mode allows more researchers
+    max_researchers = 8 if mode == "comprehensive" else 6
+    num_researchers = max(2, min(max_researchers, num_researchers))
+    
+    # Set defaults based on mode
+    if mode == "comprehensive" and num_researchers < 5:
+        num_researchers = 7  # Default to 7 for comprehensive
     
     # Create output directory
     output_path = Path(output_dir).resolve()
@@ -439,7 +519,7 @@ async def research(
     
     # Load prompts (enhanced versions)
     lead_prompt = get_enhanced_lead_prompt(mode, num_researchers)
-    researcher_prompt = get_enhanced_researcher_prompt()
+    researcher_prompt = get_enhanced_researcher_prompt(mode)
     data_analyst_prompt = load_prompt("data_analyst.txt")
     report_writer_prompt = load_prompt("report_writer.txt")
     
@@ -637,11 +717,13 @@ Examples:
   deep-research "State of nuclear fusion 2025"
   deep-research "Bitcoin ETF analysis" -m thorough -o ./btc_research
   deep-research "Quick summary of AI news" -m quick --json
+  deep-research "Bitcoin ETFs" -m comprehensive -n 7   # Browser-quality research
   
 Modes:
-  quick     - Fast research, 3-5 searches per researcher, no charts
-  standard  - Balanced depth, 5-10 searches, includes charts  
-  thorough  - Deep research, 10-15 searches, full report with citations
+  quick         - Fast research, 3-5 searches per researcher, no charts
+  standard      - Balanced depth, 8-12 searches, includes charts  
+  thorough      - Deep research, 15-20 searches, full report with citations
+  comprehensive - Browser-quality, 7 researchers, 80-100 sources each, 500+ total
 """
     )
     parser.add_argument("topic", help="Research topic or question")
@@ -653,7 +735,7 @@ Modes:
     parser.add_argument(
         "-m", "--mode",
         default="standard",
-        choices=["quick", "standard", "thorough"],
+        choices=["quick", "standard", "thorough", "comprehensive"],
         help="Research mode (default: standard)"
     )
     parser.add_argument(
@@ -672,7 +754,7 @@ Modes:
         "-n", "--num-researchers",
         type=int,
         default=4,
-        help="Number of parallel researchers, 2-6 (default: 4)"
+        help="Number of parallel researchers, 2-8 (default: 4, comprehensive defaults to 7)"
     )
     parser.add_argument(
         "-q", "--quiet",

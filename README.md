@@ -82,11 +82,24 @@ print(result.to_json())
 
 ## Research Modes
 
-| Mode | Researchers | Searches/Agent | Charts | Report | Use Case |
-|------|-------------|----------------|--------|--------|----------|
-| `quick` | 2-4 | 3-5 | No | Basic | Fast facts, summaries |
-| `standard` | 4 | 5-10 | Yes | Yes | General research |
-| `thorough` | 4-6 | 10-15 | Yes | Formal | Deep dives, reports |
+| Mode | Researchers | Searches/Agent | Target Sources | Use Case |
+|------|-------------|----------------|----------------|----------|
+| `quick` | 2-4 | 3-5 | 20-40 | Fast facts, summaries |
+| `standard` | 4 | 8-12 | 50-100 | General research |
+| `thorough` | 4-6 | 15-20 | 100-200 | Deep dives, reports |
+| `comprehensive` | 5-8 | 25-40 (iterative) | 400-600+ | Browser-quality research |
+
+### Comprehensive Mode
+
+Matches Claude's browser research quality:
+- Decomposes topic into 5-7 distinct research areas
+- Each researcher does iterative searching (broad → deep → gaps → coverage)
+- Targets 80-100 sources per research thread
+- Total: 400-600+ sources across all threads
+
+```bash
+deep-research "Bitcoin ETFs as of early 2026" -m comprehensive -n 7
+```
 
 ## Output Structure
 
