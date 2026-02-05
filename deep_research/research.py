@@ -290,6 +290,53 @@ def load_prompt(filename: str) -> str:
         return f.read().strip()
 
 
+def extract_sources_from_files(output_dir: Path) -> list[Source]:
+    """Extract URLs from research notes and other output files."""
+    import re
+    
+    sources = []
+    url_pattern = re.compile(r'https?://[^\s<>"\')\]]+')
+    seen_urls = set()
+    
+    # Check research notes
+    notes_dir = output_dir / "files" / "research_notes"
+    if notes_dir.exists():
+        for note_file in notes_dir.glob("*.md"):
+            content = note_file.read_text()
+            urls = url_pattern.findall(content)
+            for url in urls:
+                # Clean up URL (remove trailing punctuation)
+                url = url.rstrip('.,;:')
+                if url not in seen_urls:
+                    seen_urls.add(url)
+                    sources.append(Source(
+                        url=url,
+                        title="",
+                        query="",
+                        agent=note_file.stem,
+                        timestamp=datetime.now().isoformat()
+                    ))
+    
+    # Check main report
+    report_file = output_dir / "research_report.md"
+    if report_file.exists():
+        content = report_file.read_text()
+        urls = url_pattern.findall(content)
+        for url in urls:
+            url = url.rstrip('.,;:')
+            if url not in seen_urls:
+                seen_urls.add(url)
+                sources.append(Source(
+                    url=url,
+                    title="",
+                    query="",
+                    agent="report",
+                    timestamp=datetime.now().isoformat()
+                ))
+    
+    return sources
+
+
 def get_enhanced_lead_prompt(mode: str, num_researchers: int) -> str:
     """Get lead agent prompt enhanced for research mode."""
     base_prompt = load_prompt("lead_agent.txt")
@@ -488,7 +535,8 @@ async def research(
                         
                         elif block_type == 'ToolUseBlock':
                             if block.name == 'Task':
-                                subagent_type = block.input.get('agent', 'unknown')
+                                # Agent type is in 'agent' field of Task input
+                                subagent_type = block.input.get('agent', 'researcher')
                                 description = block.input.get('prompt', '')[:200]
                                 subagent_id = tracker.register_subagent(
                                     block.id, 
@@ -525,8 +573,19 @@ async def research(
         result.total_web_searches = tracker.total_web_searches
         result.subagents_spawned = sum(tracker.subagent_counters.values())
         
-        # Collect sources
-        unique_sources = tracker.get_unique_sources()
+        # Collect sources from tracker and files
+        tracker_sources = tracker.get_unique_sources()
+        file_sources = extract_sources_from_files(output_path)
+        
+        # Merge and deduplicate
+        all_sources = tracker_sources + file_sources
+        seen_urls = set()
+        unique_sources = []
+        for s in all_sources:
+            if s.url not in seen_urls:
+                seen_urls.add(s.url)
+                unique_sources.append(s)
+        
         result.sources = [asdict(s) for s in unique_sources]
         
         # Collect agent stats
