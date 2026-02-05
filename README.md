@@ -4,30 +4,28 @@ Multi-agent deep research using Claude Agent SDK. Spawns parallel sub-agents for
 
 ## Features
 
-- **Parallel Researchers**: Multiple sub-agents search the web simultaneously for different aspects of a topic
+- **Parallel Researchers**: Multiple sub-agents search the web simultaneously
+- **Research Modes**: Quick (fast), Standard (balanced), Thorough (comprehensive)
+- **Source Tracking**: Automatically collects and deduplicates all URLs cited
 - **Data Analyst**: Extracts quantitative data and generates matplotlib charts
-- **Report Writer**: Synthesizes findings into a comprehensive report
-- **Progress Tracking**: Real-time visibility into sub-agent activity
-- **Cost Efficient**: Uses Haiku for sub-agents by default
+- **Report Synthesis**: Combines findings into structured reports
+- **JSON Output**: Machine-readable results for automation
+- **Event Logging**: JSONL event stream for debugging/analysis
+- **Cost Tracking**: Detailed API cost breakdown
 
 ## Installation
 
 ```bash
-# Clone the repo
 git clone https://github.com/ywgistudio/deep-research.git
 cd deep-research
-
-# Install with uv (recommended)
 uv sync
-
-# Or with pip
-pip install -e .
+cp .env.example .env  # add your ANTHROPIC_API_KEY
 ```
 
 ## Requirements
 
 - Python 3.11+
-- Claude CLI 2.1.32+ (install with `npm install -g @anthropic-ai/claude-code`)
+- Claude CLI 2.1.32+ (`npm install -g @anthropic-ai/claude-code`)
 - `ANTHROPIC_API_KEY` environment variable
 
 ## Usage
@@ -35,14 +33,25 @@ pip install -e .
 ### CLI
 
 ```bash
-# Basic usage
+# Standard research
 deep-research "State of nuclear fusion energy 2025"
 
-# With options
-deep-research "Bitcoin ETF market analysis" \
-  --output ./btc_research \
+# Quick research (faster, less depth)
+deep-research "Latest AI news" -m quick
+
+# Thorough research (comprehensive, more sources)
+deep-research "Bitcoin ETF market analysis" -m thorough -o ./btc_research
+
+# JSON output for automation
+deep-research "Quantum computing progress" --json > result.json
+
+# Custom settings
+deep-research "Topic" \
+  --mode thorough \
+  --num-researchers 5 \
   --model sonnet \
-  --subagent-model haiku
+  --subagent-model haiku \
+  --output ./my_research
 ```
 
 ### Python API
@@ -54,55 +63,136 @@ from deep_research import research
 result = asyncio.run(research(
     topic="Quantum computing breakthroughs 2025",
     output_dir="./quantum_research",
-    model="sonnet",
-    subagent_model="haiku"
+    mode="thorough",        # quick | standard | thorough
+    num_researchers=4,      # 2-6 parallel researchers
+    model="sonnet",         # lead agent model
+    subagent_model="haiku", # sub-agent model (cost-effective)
+    json_output=False       # set True to suppress report printing
 ))
 
-print(f"Report: {result['report_path']}")
-print(f"Cost: ${result['total_cost_usd']:.4f}")
+# Access results
+print(f"Duration: {result.duration_seconds}s")
+print(f"Cost: ${result.total_cost_usd:.4f}")
+print(f"Sources: {len(result.sources)}")
+print(f"Report: {result.report_path}")
+
+# Get as JSON
+print(result.to_json())
 ```
+
+## Research Modes
+
+| Mode | Researchers | Searches/Agent | Charts | Report | Use Case |
+|------|-------------|----------------|--------|--------|----------|
+| `quick` | 2-4 | 3-5 | No | Basic | Fast facts, summaries |
+| `standard` | 4 | 5-10 | Yes | Yes | General research |
+| `thorough` | 4-6 | 10-15 | Yes | Formal | Deep dives, reports |
 
 ## Output Structure
 
 ```
 research_output/
 ├── files/
-│   ├── research_notes/    # Markdown findings from researchers
-│   ├── charts/            # PNG visualizations
+│   ├── research_notes/    # Markdown findings from each researcher
+│   ├── charts/            # PNG visualizations (if generated)
 │   ├── data/              # Extracted data summaries
-│   └── reports/           # PDF reports (if generated)
-└── research_report.md     # Main text report
+│   └── reports/           # PDF reports (thorough mode)
+├── research_report.md     # Main synthesized report
+├── sources.json           # All unique sources with metadata
+├── metadata.json          # Full result object (timing, costs, stats)
+└── events.jsonl           # Event log for debugging
 ```
 
-## How It Works
+## Result Object
 
-1. **Lead Agent** (sonnet) decomposes the topic into 3-5 research angles
-2. **Researcher Sub-agents** (haiku) search the web in parallel, each covering one angle
-3. **Data Analyst** (haiku) reads all research notes, extracts numbers, generates charts
-4. **Report Writer** (haiku) synthesizes everything into a final report
+The `ResearchResult` object contains:
 
-Typical run: 2-4 minutes, 50+ web searches, 4-6 charts.
-
-## Configuration
-
-### Environment Variables
-
-- `ANTHROPIC_API_KEY` - Required. Your Anthropic API key.
-
-### CLI Options
-
-| Option | Default | Description |
-|--------|---------|-------------|
-| `-o, --output` | `./research_output` | Output directory |
-| `-m, --model` | `sonnet` | Lead agent model |
-| `--subagent-model` | `haiku` | Sub-agent model |
-| `-q, --quiet` | false | Suppress progress output |
+```python
+{
+    "topic": "Research topic",
+    "output_dir": "/path/to/output",
+    "report": "Full report text...",
+    "report_path": "/path/to/research_report.md",
+    
+    # Timing
+    "started_at": "2025-02-05T14:30:00",
+    "completed_at": "2025-02-05T14:33:00",
+    "duration_seconds": 180.5,
+    
+    # Stats
+    "total_tool_calls": 67,
+    "total_web_searches": 45,
+    "subagents_spawned": 5,
+    
+    # Sources (deduplicated)
+    "sources": [
+        {"url": "https://...", "title": "...", "query": "...", "agent": "RESEARCHER-1"}
+    ],
+    
+    # Per-agent breakdown
+    "agents": [
+        {"agent_id": "RESEARCHER-1", "tool_calls": 12, "web_searches": 10, ...}
+    ],
+    
+    # Cost
+    "total_cost_usd": 0.35,
+    
+    # SDK info
+    "sdk_duration_ms": 175000,
+    "sdk_num_turns": 23,
+    "is_error": false
+}
+```
 
 ## Cost Estimates
 
 Using default settings (sonnet lead + haiku sub-agents):
-- Simple topic: ~$0.10-0.20
-- Complex topic: ~$0.30-0.50
+
+| Mode | Typical Duration | Typical Cost |
+|------|------------------|--------------|
+| quick | 1-2 min | $0.05-0.15 |
+| standard | 2-4 min | $0.15-0.35 |
+| thorough | 4-8 min | $0.35-0.75 |
+
+## Integration Examples
+
+### Cron Job
+
+```bash
+# Run nightly research, save with date
+0 2 * * * cd /path/to/deep-research && \
+  ./venv/bin/deep-research "AI industry news today" \
+  -m quick \
+  -o "/data/research/$(date +\%Y-\%m-\%d)" \
+  --json > "/data/research/$(date +\%Y-\%m-\%d)/result.json"
+```
+
+### OpenClaw Integration
+
+```python
+# Via exec tool
+exec("deep-research 'topic' --json -o /tmp/research", timeout=300)
+
+# Or via sessions_spawn for background execution
+sessions_spawn(
+    task="Run deep-research on 'topic' and summarize findings",
+    runTimeoutSeconds=600
+)
+```
+
+### Webhook/API
+
+```python
+from fastapi import FastAPI
+from deep_research import research
+
+app = FastAPI()
+
+@app.post("/research")
+async def run_research(topic: str, mode: str = "standard"):
+    result = await research(topic=topic, mode=mode)
+    return result.to_dict()
+```
 
 ## Troubleshooting
 
@@ -110,10 +200,16 @@ Using default settings (sonnet lead + haiku sub-agents):
 Update Claude CLI: `claude update` (requires 2.1.32+)
 
 ### "ANTHROPIC_API_KEY not set"
-Export your API key: `export ANTHROPIC_API_KEY=sk-ant-...`
+```bash
+export ANTHROPIC_API_KEY=sk-ant-...
+# or add to .env file
+```
 
-### Timeout issues
-The default timeout may be too short for complex topics. The research continues until completion or manual interruption.
+### Timeout/killed process
+Long research can take 5+ minutes. Increase timeouts or use `--mode quick`.
+
+### No charts generated
+Charts require matplotlib in the Claude CLI environment. The data analyst may skip charts if no quantitative data is found.
 
 ## License
 
